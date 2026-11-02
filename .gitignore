@@ -1,0 +1,12 @@
+/target/
+/.idea/
+*.iml
+/.local/
+/.env
+*.log
+*.pid
+*.clixml
+/.vscode/
+/logs/
+/application-local.properties
+/vacantes-escolares.jar
