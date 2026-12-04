@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main class="container">
+    <div class="page-heading">
+        <div>
+            <span class="eyebrow">Administración</span>
+            <h1>Gestión de vacantes</h1>
+            <p>Administra la habilitación, temporada y cupos de las ofertas académicas por modalidad y grado.</p>
+        </div>
+    </div>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+
+    <section class="card" aria-labelledby="offers-title">
+        <div class="card-heading">
+            <h2 id="offers-title">Ofertas académicas</h2>
+            <span class="muted text-small" th:text="${#lists.size(offers)} + ' ofertas'">0 ofertas</span>
+        </div>
+
+        <div class="empty-state" th:if="${#lists.isEmpty(offers)}">
+            <span class="empty-icon" aria-hidden="true">□</span>
+            <h2>No hay ofertas registradas</h2>
+            <p class="mb-0">Verifica la migración de base de datos o los datos iniciales.</p>
+        </div>
+
+        <div class="table-scroll" th:unless="${#lists.isEmpty(offers)}">
+            <table class="compact-table">
+                <thead>
+                <tr>
+                    <th scope="col">Modalidad</th>
+                    <th scope="col">Grado</th>
+                    <th scope="col">Sede</th>
+                    <th scope="col">Periodo</th>
+                    <th scope="col">Vigencia</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Cupo</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="offer : ${offers}">
+                    <td class="text-small" th:text="${offer.modality.label}">Modalidad</td>
+                    <td><strong th:text="${offer.grade.label}">Grado</strong></td>
+                    <td class="text-small" th:text="${offer.campus}">Sede</td>
+                    <td class="text-small" th:text="${offer.schoolYear}">2027</td>
+                    <td class="text-small nowrap">
+                        <span th:if="${offer.enrollmentOpenDate != null and offer.enrollmentCloseDate != null}"
+                              th:text="${#temporals.format(offer.enrollmentOpenDate, 'dd/MM/yyyy') + ' - ' + #temporals.format(offer.enrollmentCloseDate, 'dd/MM/yyyy')}">
+                            Vigencia
+                        </span>
+                        <span th:unless="${offer.enrollmentOpenDate != null and offer.enrollmentCloseDate != null}" class="muted">Todo el año</span>
+                    </td>
+                    <td>
+                        <span class="badge" th:text="${offer.active ? 'Habilitada' : 'Deshabilitada'}">Habilitada</span>
+                    </td>
+                    <td>
+                        <form class="inline-form" th:action="@{/admin/vacantes/{id}/cupo(id=${offer.id})}" method="post">
+                            <input type="number" name="capacity" min="0" max="500" th:value="${offer.capacity}"
+                                   aria-label="Cupo de vacantes" class="input-small">
+                            <button class="button button-small" type="submit">Guardar</button>
+                        </form>
+                    </td>
+                    <td>
+                        <form th:action="@{/admin/vacantes/{id}/estado(id=${offer.id})}" method="post">
+                            <input type="hidden" name="active" th:value="${!offer.active}">
+                            <button class="button button-quiet button-small" type="submit"
+                                    th:text="${offer.active ? 'Deshabilitar' : 'Habilitar'}">
+                                Cambiar estado
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -5,31 +5,168 @@
 <header th:replace="~{fragments/layout :: header}"></header>
 <main class="container container-narrow">
   <a class="back-link" th:href="@{/solicitudes}">← Volver a mis solicitudes</a>
-  <div class="page-heading"><div><span class="eyebrow">Solicitud de vacante</span><h1 th:text="${pageTitle}">Nueva solicitud</h1><p th:text="${editing ? 'Revisa las observaciones y actualiza la información antes de reenviar tu solicitud.' : 'Completa la información del estudiante. Admisiones revisará tu solicitud.'}">Completa la información del estudiante.</p></div></div>
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">Solicitud de vacante</span>
+      <h1 th:text="${pageTitle}">Nueva solicitud</h1>
+      <p th:text="${editing ? 'Revisa las observaciones y actualiza la información antes de reenviar tu solicitud.' : 'Completa la información del estudiante. Admisiones revisará tu solicitud.'}">
+        Completa la información del estudiante.
+      </p>
+    </div>
+  </div>
   <div th:replace="~{fragments/layout :: messages}"></div>
-  <div class="context-strip"><span>Periodo académico <strong th:text="${schoolYear}">2027</strong></span><span th:text="${campusName}">Sede de referencia</span><span>Los campos con <strong>*</strong> son obligatorios.</span></div>
-  <form class="card" th:action="${editing} ? @{/solicitudes/{id}/editar(id=${applicationId})} : @{/solicitudes/nueva}" th:object="${applicationForm}" method="post">
+  <div class="context-strip">
+    <span>Periodo académico <strong th:text="${schoolYear}">2027</strong></span>
+    <span th:text="${campusName}">Sede de referencia</span>
+    <span>Los campos con <strong>*</strong> son obligatorios.</span>
+  </div>
+
+  <form class="card"
+        th:action="${editing} ? @{/solicitudes/{id}/editar(id=${applicationId})} : @{/solicitudes/nueva}"
+        th:object="${applicationForm}" method="post">
     <input type="hidden" th:field="*{version}">
+
     <section class="form-section">
-      <div class="alert alert-error" th:if="${#fields.hasGlobalErrors()}" role="alert"><ul><li th:each="err : ${#fields.globalErrors()}" th:text="${err}">Revisa la información.</li></ul></div>
-      <div class="form-section-title"><h2>Datos del estudiante</h2><p>Escribe los nombres y apellidos tal como figuran en su documento.</p></div>
+      <div class="alert alert-error" th:if="${#fields.hasGlobalErrors()}" role="alert">
+        <ul>
+          <li th:each="err : ${#fields.globalErrors()}" th:text="${err}">Revisa la información.</li>
+        </ul>
+      </div>
+      <div class="form-section-title">
+        <h2>Datos del estudiante</h2>
+        <p>Escribe los nombres, apellidos y dirección tal como corresponden al postulante.</p>
+      </div>
       <div class="field-grid">
-        <div class="field"><label for="studentFirstNames">Nombres <span class="required">*</span></label><input id="studentFirstNames" th:field="*{studentFirstNames}" type="text" autocomplete="off" maxlength="80" required th:errorclass="field-invalid"><span class="field-error" th:if="${#fields.hasErrors('studentFirstNames')}" th:errors="*{studentFirstNames}"></span></div>
-        <div class="field"><label for="studentLastNames">Apellidos <span class="required">*</span></label><input id="studentLastNames" th:field="*{studentLastNames}" type="text" autocomplete="off" maxlength="100" required th:errorclass="field-invalid"><span class="field-error" th:if="${#fields.hasErrors('studentLastNames')}" th:errors="*{studentLastNames}"></span></div>
-        <div class="field"><label for="studentDocument">DNI del estudiante <span class="required">*</span></label><input id="studentDocument" th:field="*{studentDocument}" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{8}" maxlength="8" required th:errorclass="field-invalid"><span class="field-help">Ingresa los 8 dígitos del documento.</span><span class="field-error" th:if="${#fields.hasErrors('studentDocument')}" th:errors="*{studentDocument}"></span></div>
-        <div class="field"><label for="birthDate">Fecha de nacimiento <span class="required">*</span></label><input id="birthDate" th:field="*{birthDate}" type="date" autocomplete="off" required th:errorclass="field-invalid"><span class="field-error" th:if="${#fields.hasErrors('birthDate')}" th:errors="*{birthDate}"></span></div>
+        <div class="field">
+          <label for="studentFirstNames">Nombres <span class="required">*</span></label>
+          <input id="studentFirstNames" th:field="*{studentFirstNames}" type="text" autocomplete="off"
+                 maxlength="80" required th:errorclass="field-invalid">
+          <span class="field-error" th:if="${#fields.hasErrors('studentFirstNames')}"
+                th:errors="*{studentFirstNames}"></span>
+        </div>
+        <div class="field">
+          <label for="studentLastNames">Apellidos <span class="required">*</span></label>
+          <input id="studentLastNames" th:field="*{studentLastNames}" type="text" autocomplete="off"
+                 maxlength="100" required th:errorclass="field-invalid">
+          <span class="field-error" th:if="${#fields.hasErrors('studentLastNames')}"
+                th:errors="*{studentLastNames}"></span>
+        </div>
+        <div class="field">
+          <label for="studentDocument">DNI del estudiante <span class="required">*</span></label>
+          <input id="studentDocument" th:field="*{studentDocument}" type="text" inputmode="numeric"
+                 autocomplete="off" pattern="[0-9]{8}" maxlength="8" required th:errorclass="field-invalid">
+          <span class="field-help">Ingresa los 8 dígitos del documento.</span>
+          <span class="field-error" th:if="${#fields.hasErrors('studentDocument')}"
+                th:errors="*{studentDocument}"></span>
+        </div>
+        <div class="field">
+          <label for="birthDate">Fecha de nacimiento <span class="required">*</span></label>
+          <input id="birthDate" th:field="*{birthDate}" type="date" autocomplete="off"
+                 required th:errorclass="field-invalid">
+          <span class="field-help">Edad evaluada al 01/03/2027 (Regular: 3–20 años; CEBA: desde 18 años).</span>
+          <span class="field-error" th:if="${#fields.hasErrors('birthDate')}"
+                th:errors="*{birthDate}"></span>
+        </div>
+        <div class="field field-full">
+          <label for="address">Dirección domiciliaria <span class="required">*</span></label>
+          <input id="address" th:field="*{address}" type="text" autocomplete="street-address"
+                 maxlength="250" required placeholder="Av. / Jr. / Calle, número, urbanización y distrito"
+                 th:errorclass="field-invalid">
+          <span class="field-error" th:if="${#fields.hasErrors('address')}"
+                th:errors="*{address}"></span>
+        </div>
       </div>
     </section>
+
     <section class="form-section">
-      <div class="form-section-title"><h2>Vacante solicitada</h2><p>Selecciona el grado al que postula el estudiante.</p></div>
+      <div class="form-section-title">
+        <h2>Modalidad y vacante solicitada</h2>
+        <p>Selecciona primero la modalidad educativa y luego el grado disponible.</p>
+      </div>
       <div class="field-grid">
-        <div class="field field-full"><label for="offerId">Grado <span class="required">*</span></label><select id="offerId" th:field="*{offerId}" required th:errorclass="field-invalid"><option value="">Selecciona un grado</option><option th:each="offer : ${offers}" th:value="${offer.id}" th:text="${offer.grade.label + ' · ' + offer.campus}">Grado</option></select><span class="field-error" th:if="${#fields.hasErrors('offerId')}" th:errors="*{offerId}"></span></div>
-        <div class="field field-full"><label for="guardianMessage">Información adicional <span class="muted">(opcional)</span></label><textarea id="guardianMessage" th:field="*{guardianMessage}" maxlength="1200" rows="4" data-count="message-count" placeholder="Indica alguna consulta o información que admisiones deba conocer." th:errorclass="field-invalid"></textarea><span class="field-help"><span id="message-count">0</span>/1200 caracteres</span><span class="field-error" th:if="${#fields.hasErrors('guardianMessage')}" th:errors="*{guardianMessage}"></span></div>
+        <div class="field">
+          <label for="modality">Modalidad educativa <span class="required">*</span></label>
+          <select id="modality" th:field="*{modality}" required th:errorclass="field-invalid">
+            <option value="">Selecciona una modalidad</option>
+            <option th:each="mod : ${modalities != null ? modalities : T(pe.edu.vacantes.model.EducationModality).values()}"
+                    th:value="${mod.name()}"
+                    th:text="${mod.label}">Modalidad</option>
+          </select>
+          <span class="field-error" th:if="${#fields.hasErrors('modality')}"
+                th:errors="*{modality}"></span>
+        </div>
+        <div class="field">
+          <label for="offerId">Grado / Vacante <span class="required">*</span></label>
+          <select id="offerId" th:field="*{offerId}" required th:errorclass="field-invalid">
+            <option value="" data-modality="">Selecciona un grado</option>
+            <option th:each="offer : ${offers}"
+                    th:value="${offer.id}"
+                    th:attr="data-modality=${offer.modality.name()}"
+                    th:text="${offer.grade.label + ' · ' + offer.campus + ' (' + offer.capacity + ' cupos)'}">
+              Grado
+            </option>
+          </select>
+          <span class="field-error" th:if="${#fields.hasErrors('offerId')}"
+                th:errors="*{offerId}"></span>
+        </div>
+        <div class="field field-full">
+          <label for="guardianMessage">Información adicional <span class="muted">(opcional)</span></label>
+          <textarea id="guardianMessage" th:field="*{guardianMessage}" maxlength="1200" rows="4"
+                    data-count="message-count"
+                    placeholder="Indica alguna consulta o información que admisiones deba conocer."
+                    th:errorclass="field-invalid"></textarea>
+          <span class="field-help"><span id="message-count">0</span>/1200 caracteres</span>
+          <span class="field-error" th:if="${#fields.hasErrors('guardianMessage')}"
+                th:errors="*{guardianMessage}"></span>
+        </div>
       </div>
     </section>
-    <div class="form-footer"><p>La solicitud quedará asociada a tu cuenta. Podrás consultar su estado y las observaciones de admisiones.</p><div class="actions"><a class="button button-quiet" th:href="@{/solicitudes}">Cancelar</a><button class="button" type="submit" th:text="${editing ? 'Guardar y reenviar' : 'Enviar solicitud'}">Enviar solicitud</button></div></div>
+
+    <div class="form-footer">
+      <p>La solicitud quedará asociada a tu cuenta. Podrás adjuntar documentos en el detalle y consultar su estado.</p>
+      <div class="actions">
+        <a class="button button-quiet" th:href="@{/solicitudes}">Cancelar</a>
+        <button class="button" type="submit"
+                th:text="${editing ? 'Guardar y reenviar' : 'Enviar solicitud'}">Enviar solicitud</button>
+      </div>
+    </div>
   </form>
 </main>
 <footer th:replace="~{fragments/layout :: footer}"></footer>
+
+<script>
+  (function () {
+    const modalitySelect = document.getElementById('modality');
+    const offerSelect = document.getElementById('offerId');
+    if (!modalitySelect || !offerSelect) return;
+
+    function filterOffers() {
+      const selectedModality = modalitySelect.value;
+      const currentOffer = offerSelect.value;
+      let currentStillVisible = false;
+
+      Array.from(offerSelect.options).forEach((opt) => {
+        const optModality = opt.getAttribute('data-modality');
+        if (!opt.value) {
+          opt.hidden = false;
+          return;
+        }
+        const matches = !selectedModality || optModality === selectedModality;
+        opt.hidden = !matches;
+        opt.disabled = !matches;
+        if (matches && opt.value === currentOffer) {
+          currentStillVisible = true;
+        }
+      });
+
+      if (!currentStillVisible) {
+        offerSelect.value = '';
+      }
+    }
+
+    modalitySelect.addEventListener('change', filterOffers);
+    filterOffers();
+  })();
+</script>
 </body>
 </html>

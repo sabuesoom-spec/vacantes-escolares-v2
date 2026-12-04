@@ -7,9 +7,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.vacantes.dto.RegistrationForm;
 import pe.edu.vacantes.model.Role;
 import pe.edu.vacantes.model.UserAccount;
-import pe.edu.vacantes.dto.RegistrationForm;
 import pe.edu.vacantes.repository.UserAccountRepository;
 
 @Service
@@ -18,13 +18,15 @@ public class AccountService {
     private final PasswordEncoder encoder;
     private final Validator validator;
     private final AuditService audit;
+    private final CryptoService crypto;
 
     public AccountService(UserAccountRepository users, PasswordEncoder encoder,
-                          Validator validator, AuditService audit) {
+                          Validator validator, AuditService audit, CryptoService crypto) {
         this.users = users;
         this.encoder = encoder;
         this.validator = validator;
         this.audit = audit;
+        this.crypto = crypto;
     }
 
     @Transactional
@@ -39,10 +41,14 @@ public class AccountService {
         if (users.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Ya existe una cuenta con ese correo.");
         }
+
+        CryptoService.EncryptedData encryptedPhone = crypto.encrypt(form.getPhone().trim());
+
         UserAccount user = new UserAccount();
         user.setEmail(email);
         user.setFullName(form.getFullName().trim());
-        user.setPhone(form.getPhone().trim());
+        user.setPhone(encryptedPhone.cipherText());
+        user.setPhoneIv(encryptedPhone.iv());
         user.setPasswordHash(encoder.encode(form.getPassword()));
         // Public registration never accepts a role from the request.
         user.setRole(Role.APODERADO);

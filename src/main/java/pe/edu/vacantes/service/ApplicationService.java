@@ -17,33 +17,31 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import pe.edu.vacantes.model.AcademicOffer;
-import pe.edu.vacantes.model.ApplicationEvent;
-import pe.edu.vacantes.model.ApplicationStatus;
-import pe.edu.vacantes.model.Role;
-import pe.edu.vacantes.model.SchoolApplication;
-import pe.edu.vacantes.model.UserAccount;
+import pe.edu.vacantes.dto.ApplicationForm;
+import pe.edu.vacantes.dto.ReviewForm;
 import pe.edu.vacantes.exception.ApplicationNotFoundException;
 import pe.edu.vacantes.exception.DuplicateApplicationException;
 import pe.edu.vacantes.exception.InvalidApplicationStateException;
 import pe.edu.vacantes.exception.InvalidApplicationStateException.Reason;
 import pe.edu.vacantes.exception.NoVacanciesException;
-import pe.edu.vacantes.dto.ApplicationForm;
-import pe.edu.vacantes.dto.ReviewForm;
+import pe.edu.vacantes.model.AcademicOffer;
+import pe.edu.vacantes.model.ApplicationEvent;
+import pe.edu.vacantes.model.ApplicationStatus;
+import pe.edu.vacantes.model.EducationModality;
+import pe.edu.vacantes.model.Role;
+import pe.edu.vacantes.model.SchoolApplication;
+import pe.edu.vacantes.model.UserAccount;
 import pe.edu.vacantes.repository.AcademicOfferRepository;
 import pe.edu.vacantes.repository.ApplicationEventRepository;
 import pe.edu.vacantes.repository.SchoolApplicationRepository;
 import pe.edu.vacantes.repository.UserAccountRepository;
 
-/**
- * Business rules live here as well as in the forms: ownership and workflow must
- * hold even when a caller bypasses a page or tampers with its hidden inputs.
- */
 @Service
 @Transactional(readOnly = true)
 public class ApplicationService {
 
     private static final int SCHOOL_YEAR = 2027;
+    private static final ZoneId LIMA_ZONE = ZoneId.of("America/Lima");
     private static final Set<ApplicationStatus> ACTIVE = EnumSet.of(
             ApplicationStatus.ENVIADA, ApplicationStatus.EN_REVISION,
             ApplicationStatus.OBSERVADA, ApplicationStatus.APROBADA);
@@ -56,6 +54,7 @@ public class ApplicationService {
     private final AcademicOfferRepository offers;
     private final ApplicationEventRepository events;
     private final AuditService audit;
+    private final CryptoService crypto;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -64,12 +63,14 @@ public class ApplicationService {
                               UserAccountRepository users,
                               AcademicOfferRepository offers,
                               ApplicationEventRepository events,
-                              AuditService audit) {
+                              AuditService audit,
+                              CryptoService crypto) {
         this.applications = applications;
         this.users = users;
         this.offers = offers;
         this.events = events;
         this.audit = audit;
+        this.crypto = crypto;
     }
 
     public List<SchoolApplication> listForGuardian(String email) {
@@ -101,9 +102,9 @@ public class ApplicationService {
         final ApplicationStatus filter = selected;
         final String needle = search == null ? null : search.toLowerCase(Locale.ROOT);
         return applications.findAllByOrderByCreatedAtDesc().stream()
+                .map(this::forView)
                 .filter(application -> filter == null || application.getStatus() == filter)
                 .filter(application -> needle == null || matches(application, needle))
-                .map(this::forView)
                 .toList();
     }
 
@@ -115,11 +116,9 @@ public class ApplicationService {
     public SchoolApplication create(ApplicationForm form, String email) {
         audit.record(email, "SOLICITUD_INTENTO_CREAR", null, "Inicio del envío de solicitud.");
         UserAccount guardian = requireGuardian(email);
-        // Serialize this guardian's submissions so two simultaneous requests
-        // cannot create duplicate active applications for the same student.
         entityManager.lock(guardian, LockModeType.PESSIMISTIC_WRITE);
-        validateStudent(form);
         AcademicOffer offer = requireOffer(form.getOfferId());
+        validateStudent(form, offer);
         ensureNoDuplicate(guardian, form.getStudentDocument().trim(), offer);
 
         Instant now = Instant.now();
@@ -145,17 +144,20 @@ public class ApplicationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SchoolApplication update(String id, ApplicationForm form, String email) {
         audit.record(email, "SOLICITUD_INTENTO_EDITAR", id, "Inicio de actualización de solicitud.");
-        SchoolApplication application = getForGuardian(id, email);
+        SchoolApplication application = applications.findByIdAndGuardianEmailIgnoreCase(id, email)
+                .orElseThrow(this::notFound);
+        requireGuardian(email);
         UserAccount guardian = application.getGuardian();
         entityManager.lock(guardian, LockModeType.PESSIMISTIC_WRITE);
         requireVersion(application, form.getVersion());
         if (!application.isEditable()) {
             throw new InvalidApplicationStateException(Reason.NOT_EDITABLE);
         }
-        validateStudent(form);
         AcademicOffer offer = requireOffer(form.getOfferId());
+        validateStudent(form, offer);
         String document = form.getStudentDocument().trim();
-        if (!document.equals(application.getStudentDocument())
+        String newHash = crypto.hashDocument(document);
+        if (!newHash.equals(application.getStudentDocumentHash())
                 || offer.getSchoolYear() != application.getOffer().getSchoolYear()) {
             ensureNoDuplicate(guardian, document, offer);
         }
@@ -180,7 +182,9 @@ public class ApplicationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(String id, Long version, String email) {
         audit.record(email, "SOLICITUD_INTENTO_RETIRAR", id, "Inicio del retiro de solicitud.");
-        SchoolApplication application = getForGuardian(id, email);
+        SchoolApplication application = applications.findByIdAndGuardianEmailIgnoreCase(id, email)
+                .orElseThrow(this::notFound);
+        requireGuardian(email);
         entityManager.lock(application.getGuardian(), LockModeType.PESSIMISTIC_WRITE);
         requireVersion(application, version);
         if (!application.isWithdrawable()) {
@@ -201,7 +205,7 @@ public class ApplicationService {
     public void review(String id, ReviewForm form, String staffEmail) {
         audit.record(staffEmail, "SOLICITUD_INTENTO_REVISAR", id, "Inicio de revisión de solicitud.");
         UserAccount reviewer = requireStaff(staffEmail);
-        SchoolApplication application = getForStaff(id);
+        SchoolApplication application = applications.findById(id).orElseThrow(this::notFound);
         requireVersion(application, form.getVersion());
         if (!application.isWithdrawable()) {
             throw new InvalidApplicationStateException(Reason.NOT_REVIEWABLE);
@@ -220,11 +224,9 @@ public class ApplicationService {
                     "Escribe una observación para explicar qué debe corregirse o el motivo del rechazo.");
         }
         if (next == ApplicationStatus.APROBADA) {
-            // Lock the offer, rather than merely counting seats: this serializes
-            // approvals for different applications competing for the last seat.
             AcademicOffer offer = offers.findLockedById(application.getOffer().getId())
                     .orElseThrow(this::notFound);
-            if (!offer.isActive() || offer.getSchoolYear() != SCHOOL_YEAR) {
+            if (!offer.isOpenOn(LocalDate.now(LIMA_ZONE)) || offer.getSchoolYear() != SCHOOL_YEAR) {
                 throw new IllegalArgumentException("La oferta seleccionada ya no está disponible.");
             }
             if (applications.countByOfferIdAndStatus(offer.getId(), ApplicationStatus.APROBADA)
@@ -248,7 +250,6 @@ public class ApplicationService {
                 application.getReference() + ": " + previous.name() + " → " + next.name() + ".");
     }
 
-    /** Callers must authorize access to the application before requesting history. */
     public List<ApplicationEvent> history(String id) {
         return events.findByApplicationIdOrderByCreatedAtAsc(id).stream().peek(event -> {
             if (event.getActor() != null) {
@@ -281,20 +282,24 @@ public class ApplicationService {
         }
         AcademicOffer offer = offers.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Selecciona una oferta disponible."));
-        if (!offer.isActive() || offer.getSchoolYear() != SCHOOL_YEAR) {
-            throw new IllegalArgumentException("La oferta seleccionada ya no está disponible.");
+        if (!offer.isOpenOn(LocalDate.now(LIMA_ZONE)) || offer.getSchoolYear() != SCHOOL_YEAR) {
+            throw new IllegalArgumentException("La oferta seleccionada no está habilitada o está fuera de temporada.");
+        }
+        if (offer.getModality() == EducationModality.CEBA && !offer.getGrade().isSecondary()) {
+            throw new IllegalArgumentException("La modalidad CEBA / Adultos solo aplica para niveles de secundaria.");
         }
         return offer;
     }
 
     private void ensureNoDuplicate(UserAccount guardian, String document, AcademicOffer offer) {
-        if (applications.existsByGuardianIdAndStudentDocumentAndOfferSchoolYearAndStatusIn(
-                guardian.getId(), document, offer.getSchoolYear(), ACTIVE)) {
+        String hash = crypto.hashDocument(document);
+        if (applications.existsByGuardianIdAndStudentDocumentHashAndOfferSchoolYearAndStatusIn(
+                guardian.getId(), hash, offer.getSchoolYear(), ACTIVE)) {
             throw new DuplicateApplicationException();
         }
     }
 
-    private void validateStudent(ApplicationForm form) {
+    private void validateStudent(ApplicationForm form, AcademicOffer offer) {
         requireText(form.getStudentFirstNames(), "los nombres del estudiante", 80);
         requireText(form.getStudentLastNames(), "los apellidos del estudiante", 100);
         if (form.getStudentDocument() == null
@@ -302,15 +307,22 @@ public class ApplicationService {
             throw new IllegalArgumentException("El DNI del estudiante debe tener 8 dígitos.");
         }
         LocalDate birthDate = form.getBirthDate();
-        if (birthDate == null
-                || !birthDate.isBefore(LocalDate.now(ZoneId.of("America/Lima")))) {
+        if (birthDate == null || !birthDate.isBefore(LocalDate.now(LIMA_ZONE))) {
             throw new IllegalArgumentException("Ingresa una fecha de nacimiento anterior a hoy.");
         }
         int age = Period.between(birthDate, LocalDate.of(SCHOOL_YEAR, 3, 1)).getYears();
-        if (age < 3 || age > 20) {
-            throw new IllegalArgumentException(
-                    "Para esta demostración, el estudiante debe tener entre 3 y 20 años al 1 de marzo de 2027.");
+        if (offer.getModality() == EducationModality.CEBA) {
+            if (age < 18) {
+                throw new IllegalArgumentException(
+                        "Para la modalidad CEBA / Adultos, el postulante debe tener al menos 18 años al 1 de marzo de 2027.");
+            }
+        } else {
+            if (age < 3 || age > 20) {
+                throw new IllegalArgumentException(
+                        "Para Educación Básica Regular, el estudiante debe tener entre 3 y 20 años al 1 de marzo de 2027.");
+            }
         }
+        requireText(form.getAddress(), "la dirección domiciliaria", 250);
         if (form.getGuardianMessage() != null && form.getGuardianMessage().length() > 1200) {
             throw new IllegalArgumentException("El mensaje admite hasta 1200 caracteres.");
         }
@@ -329,10 +341,18 @@ public class ApplicationService {
     }
 
     private void copyStudent(ApplicationForm form, SchoolApplication application) {
+        String cleanDoc = form.getStudentDocument().trim();
+        CryptoService.EncryptedData encDoc = crypto.encrypt(cleanDoc);
+        CryptoService.EncryptedData encAddress = crypto.encrypt(form.getAddress().trim());
+
         application.setStudentFirstNames(form.getStudentFirstNames().trim());
         application.setStudentLastNames(form.getStudentLastNames().trim());
-        application.setStudentDocument(form.getStudentDocument().trim());
+        application.setStudentDocument(encDoc.cipherText());
+        application.setStudentDocumentIv(encDoc.iv());
+        application.setStudentDocumentHash(crypto.hashDocument(cleanDoc));
         application.setBirthDate(form.getBirthDate());
+        application.setAddress(encAddress.cipherText());
+        application.setAddressIv(encAddress.iv());
         application.setGuardianMessage(clean(form.getGuardianMessage()));
     }
 
@@ -350,6 +370,7 @@ public class ApplicationService {
 
     private boolean matches(SchoolApplication application, String needle) {
         return (application.getReference() + " " + application.getStudentFullName()
+                + " " + application.getStudentDocument()
                 + " " + application.getGuardian().getFullName()
                 + " " + application.getGuardian().getEmail())
                 .toLowerCase(Locale.ROOT).contains(needle);
@@ -358,6 +379,10 @@ public class ApplicationService {
     private SchoolApplication forView(SchoolApplication application) {
         application.getOffer().getGrade();
         application.getGuardian().getFullName();
+        application.setStudentDocument(
+                crypto.decrypt(application.getStudentDocument(), application.getStudentDocumentIv()));
+        application.setAddress(
+                crypto.decrypt(application.getAddress(), application.getAddressIv()));
         return application;
     }
 
@@ -366,7 +391,6 @@ public class ApplicationService {
     }
 
     private ApplicationNotFoundException notFound() {
-        // Use the same response for an unknown ID and another guardian's ID.
         return new ApplicationNotFoundException();
     }
 }

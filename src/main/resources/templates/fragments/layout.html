@@ -22,6 +22,8 @@
          th:classappend="${#strings.startsWith(activePath, '/solicitudes')} ? 'active'">Mis solicitudes</a>
       <a th:if="${currentUser != null and staff}" th:href="@{/admision}"
          th:classappend="${#strings.startsWith(activePath, '/admision')} ? 'active'">Admisiones</a>
+      <a th:if="${currentUser != null and admin}" th:href="@{/admin/vacantes}"
+         th:classappend="${activePath == '/admin/vacantes'} ? 'active'">Vacantes</a>
       <a th:if="${currentUser != null and admin}" th:href="@{/admin/usuarios}"
          th:classappend="${activePath == '/admin/usuarios'} ? 'active'">Usuarios</a>
       <a th:if="${currentUser != null and admin}" th:href="@{/admin/auditoria}"
@@ -29,7 +31,7 @@
     </nav>
     <div class="account-menu" th:if="${currentUser != null}">
       <div class="account-text"><strong th:text="${currentUser.fullName}">Nombre</strong><small
-          th:text="${currentUser.role.name() == 'APODERADO' ? 'Apoderado' : (currentUser.role.name() == 'ADMISION' ? 'Admisiones' : 'Administrador')}">Apoderado</small></div>
+              th:text="${currentUser.role.name() == 'APODERADO' ? 'Apoderado' : (currentUser.role.name() == 'ADMISION' ? 'Admisiones' : 'Administrador')}">Apoderado</small></div>
       <form th:action="@{/logout}" method="post"><button class="button button-quiet button-small" type="submit">Salir</button></form>
     </div>
   </div>

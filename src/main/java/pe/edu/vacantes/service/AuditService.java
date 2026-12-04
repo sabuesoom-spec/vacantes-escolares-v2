@@ -22,6 +22,9 @@ import pe.edu.vacantes.repository.AuditEventRepository;
 public class AuditService {
     private static final Logger LOG = LoggerFactory.getLogger(AuditService.class);
     private static final Set<String> LEVELS = Set.of("INFO", "WARN", "ERROR");
+    /** Routine session/navigation actions stay in file logs rather than bloating audit_events. */
+    private static final Set<String> ROUTINE_DB_SKIP_ACTIONS = Set.of("LOGOUT");
+
     private final AuditEventRepository events;
     private final TransactionTemplate separateTransaction;
 
@@ -31,8 +34,24 @@ public class AuditService {
         separateTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /** Writes technical/diagnostic entries only to application logs (file/console). */
+    public void recordTechnical(String level, String action, String target, String detail) {
+        String selected = level == null ? "INFO" : level.toUpperCase(Locale.ROOT);
+        String msg = "LOG_TECNICO accion={} referencia={} nivel={} detalle={}";
+        Object[] args = {safe(action, 50), safe(target, 100), selected, safe(detail, 250)};
+        switch (selected) {
+            case "WARN" -> LOG.warn(msg, args);
+            case "ERROR" -> LOG.error(msg, args);
+            default -> LOG.info(msg, args);
+        }
+    }
+
     /** Report success only after the business transaction actually commits. */
     public void recordAfterCommit(String actor, String action, String target, String detail) {
+        if (action != null && ROUTINE_DB_SKIP_ACTIONS.contains(action.toUpperCase(Locale.ROOT))) {
+            recordTechnical("INFO", action, target, detail);
+            return;
+        }
         String origin = requestIp();
         Runnable save = () -> {
             try {
@@ -61,13 +80,21 @@ public class AuditService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String actor, String action, String target, String detail,
                        String level, String originIp) {
+        String selected = level == null ? "INFO" : level.toUpperCase(Locale.ROOT);
+        String normalizedLevel = LEVELS.contains(selected) ? selected : "INFO";
+        String normalizedAction = safe(action == null ? "EVENTO" : action, 50);
+
+        if ("INFO".equals(normalizedLevel) && ROUTINE_DB_SKIP_ACTIONS.contains(normalizedAction.toUpperCase(Locale.ROOT))) {
+            recordTechnical(normalizedLevel, normalizedAction, target, detail);
+            return;
+        }
+
         AuditEvent event = new AuditEvent();
         event.setActor(safe(actor == null ? "anonimo" : actor, 190));
-        event.setAction(safe(action == null ? "EVENTO" : action, 50));
+        event.setAction(normalizedAction);
         event.setTarget(safe(target, 100));
         event.setDetail(safe(detail, 250));
-        String selected = level == null ? "INFO" : level.toUpperCase(Locale.ROOT);
-        event.setLevel(LEVELS.contains(selected) ? selected : "INFO");
+        event.setLevel(normalizedLevel);
         event.setOriginIp(originIp != null && originIp.matches("[0-9a-fA-F:.%]{1,64}")
                 ? originIp : "no_disponible");
         event.setCreatedAt(Instant.now());
@@ -82,7 +109,6 @@ public class AuditService {
     }
 
     private void writeLog(AuditEvent event) {
-        // Every field comes from the same sanitized record used by MySQL.
         String message = "AUDITORIA actor={} accion={} referencia={} nivel={} origen={} detalle={}";
         Object[] values = {event.getActor(), event.getAction(), event.getTarget(),
                 event.getLevel(), event.getOriginIp(), event.getDetail()};
@@ -95,7 +121,6 @@ public class AuditService {
 
     private String requestIp() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-            // The application is local; do not trust client-supplied forwarding headers.
             return attributes.getRequest().getRemoteAddr();
         }
         return null;

@@ -4,14 +4,67 @@
 <body>
 <header th:replace="~{fragments/layout :: header}"></header>
 <main class="container">
-  <div class="page-heading"><div><span class="eyebrow">Administración</span><h1>Registro de actividad</h1><p>Consulta las acciones realizadas en el portal y su trazabilidad.</p></div></div>
+  <div class="page-heading">
+    <div>
+      <span class="eyebrow">Administración</span>
+      <h1>Registro de actividad</h1>
+      <p>Consulta las acciones relevantes registradas en el portal y su trazabilidad.</p>
+    </div>
+  </div>
   <div th:replace="~{fragments/layout :: messages}"></div>
+
   <section class="card" aria-labelledby="audit-title">
-    <div class="card-heading"><h2 id="audit-title">Eventos recientes</h2><span class="muted text-small">Últimos 150 eventos</span></div>
-    <div class="empty-state" th:if="${#lists.isEmpty(events)}"><span class="empty-icon" aria-hidden="true">≡</span><h2>Aún no hay actividad registrada</h2><p class="mb-0">Los eventos aparecerán cuando se utilice el portal.</p></div>
+    <div class="card-heading">
+      <h2 id="audit-title">Eventos recientes</h2>
+      <span class="muted text-small">Últimos 150 eventos</span>
+    </div>
+
+    <div class="card-pad border-bottom">
+      <form class="filter-bar" th:action="@{/admin/auditoria}" method="get">
+        <div class="field-grid">
+          <div class="field">
+            <label for="level">Nivel</label>
+            <select id="level" name="level">
+              <option value="" th:selected="${levelFilter == null or #strings.isEmpty(levelFilter)}">Todos</option>
+              <option value="INFO" th:selected="${levelFilter == 'INFO'}">INFO</option>
+              <option value="WARN" th:selected="${levelFilter == 'WARN'}">WARN</option>
+              <option value="ERROR" th:selected="${levelFilter == 'ERROR'}">ERROR</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="action">Acción contiene</label>
+            <input id="action" name="action" type="text" maxlength="50"
+                   th:value="${actionFilter}" placeholder="Ej. SOLICITUD, OFERTA, CUENTA">
+          </div>
+        </div>
+        <div class="actions mt-2">
+          <button class="button button-small" type="submit">Filtrar</button>
+          <a class="button button-quiet button-small" th:href="@{/admin/auditoria}">Limpiar</a>
+        </div>
+      </form>
+    </div>
+
+    <div class="empty-state" th:if="${#lists.isEmpty(events)}">
+      <span class="empty-icon" aria-hidden="true">≡</span>
+      <h2>No hay eventos que coincidan</h2>
+      <p class="mb-0">Ajusta los filtros o realiza operaciones relevantes en el portal.</p>
+    </div>
+
     <div class="table-scroll" th:unless="${#lists.isEmpty(events)}">
-      <table class="compact-table"><thead><tr><th scope="col">Fecha y hora</th><th scope="col">Usuario</th><th scope="col">Acción</th><th scope="col">Nivel</th><th scope="col">Origen</th><th scope="col">Referencia</th><th scope="col">Detalle</th></tr></thead>
-        <tbody><tr th:each="event : ${events}">
+      <table class="compact-table">
+        <thead>
+        <tr>
+          <th scope="col">Fecha y hora</th>
+          <th scope="col">Usuario</th>
+          <th scope="col">Acción</th>
+          <th scope="col">Nivel</th>
+          <th scope="col">Origen</th>
+          <th scope="col">Referencia</th>
+          <th scope="col">Detalle</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="event : ${events}">
           <td class="nowrap" th:text="${#temporals.format(event.createdAt, 'dd/MM/yyyy HH:mm', 'America/Lima')}">01/01/2027 10:00</td>
           <td class="break-word" th:text="${event.actor}">Usuario</td>
           <td class="text-small" th:text="${event.action}">Acción</td>
@@ -19,10 +72,11 @@
           <td class="text-small" th:text="${event.originIp}">127.0.0.1</td>
           <td class="audit-target" th:text="${event.target}">Referencia</td>
           <td class="text-small break-word" th:text="${event.detail}">Detalle del evento</td>
-        </tr></tbody>
+        </tr>
+        </tbody>
       </table>
     </div>
-    <div class="table-footnote">Las horas se muestran en la zona horaria de Lima, Perú.</div>
+    <div class="table-footnote">Las horas se muestran en la zona horaria de Lima, Perú. Los eventos rutinarios permanecen en los logs técnicos.</div>
   </section>
 </main>
 <footer th:replace="~{fragments/layout :: footer}"></footer>
