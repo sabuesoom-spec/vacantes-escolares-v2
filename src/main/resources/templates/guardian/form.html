@@ -88,9 +88,8 @@
           <label for="modality">Modalidad educativa <span class="required">*</span></label>
           <select id="modality" th:field="*{modality}" required th:errorclass="field-invalid">
             <option value="">Selecciona una modalidad</option>
-            <option th:each="mod : ${modalities != null ? modalities : T(pe.edu.vacantes.model.EducationModality).values()}"
-                    th:value="${mod.name()}"
-                    th:text="${mod.label}">Modalidad</option>
+            <option value="REGULAR">Educación Básica Regular (EBR)</option>
+            <option value="CEBA">CEBA / Adultos</option>
           </select>
           <span class="field-error" th:if="${#fields.hasErrors('modality')}"
                 th:errors="*{modality}"></span>
@@ -102,7 +101,7 @@
             <option th:each="offer : ${offers}"
                     th:value="${offer.id}"
                     th:attr="data-modality=${offer.modality.name()}"
-                    th:text="${offer.grade.label + ' · ' + offer.campus + ' (' + offer.capacity + ' cupos)'}">
+                    th:text="${offer.grade.label + ' · ' + offer.modality.label + ' · ' + offer.campus + ' (' + offer.capacity + ' cupos)'}">
               Grado
             </option>
           </select>
@@ -134,39 +133,6 @@
 </main>
 <footer th:replace="~{fragments/layout :: footer}"></footer>
 
-<script>
-  (function () {
-    const modalitySelect = document.getElementById('modality');
-    const offerSelect = document.getElementById('offerId');
-    if (!modalitySelect || !offerSelect) return;
-
-    function filterOffers() {
-      const selectedModality = modalitySelect.value;
-      const currentOffer = offerSelect.value;
-      let currentStillVisible = false;
-
-      Array.from(offerSelect.options).forEach((opt) => {
-        const optModality = opt.getAttribute('data-modality');
-        if (!opt.value) {
-          opt.hidden = false;
-          return;
-        }
-        const matches = !selectedModality || optModality === selectedModality;
-        opt.hidden = !matches;
-        opt.disabled = !matches;
-        if (matches && opt.value === currentOffer) {
-          currentStillVisible = true;
-        }
-      });
-
-      if (!currentStillVisible) {
-        offerSelect.value = '';
-      }
-    }
-
-    modalitySelect.addEventListener('change', filterOffers);
-    filterOffers();
-  })();
-</script>
+<script th:src="@{/js/application-form.js}"></script>
 </body>
 </html>

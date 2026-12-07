@@ -98,16 +98,19 @@ public class DemoSeeder implements ApplicationRunner {
                     .findFirst()
                     .orElseThrow();
 
-            SchoolApplication observed = service.create(
+            SchoolApplication created = service.create(
                     form(primary, "Lucía", "Torres Demo", "00000001",
                             LocalDate.of(2020, 5, 10), "Av. Universitaria 1230, Lima"),
                     "apoderado@colegio.test");
 
+            applications.flush();
+            SchoolApplication persisted = applications.findById(created.getId()).orElse(created);
+
             ReviewForm review = new ReviewForm();
             review.setStatus(ApplicationStatus.OBSERVADA);
-            review.setVersion(observed.getVersion());
+            review.setVersion(persisted.getVersion());
             review.setNote("Revisa los apellidos del estudiante antes de reenviar la solicitud.");
-            service.review(observed.getId(), review, "admisiones@colegio.test");
+            service.review(persisted.getId(), review, "admisiones@colegio.test");
 
             AcademicOffer secondary = offers.findByActiveTrueOrderByIdAsc().stream()
                     .filter(o -> o.getModality() == EducationModality.REGULAR && o.getGrade() == Grade.SECUNDARIA_1)

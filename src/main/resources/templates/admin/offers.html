@@ -13,6 +13,45 @@
     </div>
     <div th:replace="~{fragments/layout :: messages}"></div>
 
+    <style>
+        .modality-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+
+        .modality-pill--ebr {
+            background-color: #e8f1fb;
+            color: #164b8a;
+            border: 1px solid #b7d2f2;
+        }
+
+        .modality-pill--ceba {
+            background-color: #fdf2e4;
+            color: #8a4b08;
+            border: 1px solid #f2cfa2;
+        }
+
+        .compact-table tbody tr.row-ebr {
+            border-left: 4px solid #2563eb;
+            background-color: #fafcff;
+        }
+
+        .compact-table tbody tr.row-ceba {
+            border-left: 4px solid #d97706;
+            background-color: #fffcf7;
+        }
+
+        .compact-table tbody tr:hover {
+            filter: brightness(0.98);
+        }
+    </style>
+
     <section class="card" aria-labelledby="offers-title">
         <div class="card-heading">
             <h2 id="offers-title">Ofertas académicas</h2>
@@ -40,8 +79,14 @@
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="offer : ${offers}">
-                    <td class="text-small" th:text="${offer.modality.label}">Modalidad</td>
+                <tr th:each="offer : ${offers}"
+                    th:classappend="${offer.modality.name() == 'CEBA'} ? 'row-ceba' : 'row-ebr'">
+                    <td>
+                        <span th:class="${offer.modality.name() == 'CEBA'} ? 'modality-pill modality-pill--ceba' : 'modality-pill modality-pill--ebr'"
+                              th:text="${offer.modality.label}">
+                            Modalidad
+                        </span>
+                    </td>
                     <td><strong th:text="${offer.grade.label}">Grado</strong></td>
                     <td class="text-small" th:text="${offer.campus}">Sede</td>
                     <td class="text-small" th:text="${offer.schoolYear}">2027</td>
